@@ -186,6 +186,10 @@ export function ImageToolScreen({
       setTransparent(prepared.transparent);
       setBefore(bytes.byteLength);
       setAfter(null);
+      setPreview((current) => {
+        if (current) URL.revokeObjectURL(current);
+        return null;
+      });
       setNote(
         [
           prepared.scaled ? "Long side was reduced to 4096 pixels." : "",
@@ -200,7 +204,6 @@ export function ImageToolScreen({
         if (current) URL.revokeObjectURL(current);
         return url;
       });
-      setPreview(null);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "This image could not be read.");
     } finally {
@@ -253,12 +256,24 @@ export function ImageToolScreen({
 
   useEffect(() => {
     if (tool !== "compress" || !sourceRef.current || format !== "jpeg") return;
+    let cancel = false;
     const timer = window.setTimeout(() => {
       canvasBlob(sourceRef.current as HTMLCanvasElement, "jpeg", quality / 100)
-        .then((blob) => setAfter(blob.size))
+        .then((blob) => {
+          if (cancel) return;
+          const url = URL.createObjectURL(blob);
+          setAfter(blob.size);
+          setPreview((current) => {
+            if (current) URL.revokeObjectURL(current);
+            return url;
+          });
+        })
         .catch(() => undefined);
     }, 200);
-    return () => window.clearTimeout(timer);
+    return () => {
+      cancel = true;
+      window.clearTimeout(timer);
+    };
   }, [quality, format, tool, original]);
 
   function onCropDown(event: ReactPointerEvent<HTMLElement>, mode: "move" | "resize") {
@@ -337,7 +352,13 @@ export function ImageToolScreen({
           <label className="dm-name">Quality {quality}%
             <input type="range" min={10} max={100} value={quality} disabled={format !== "jpeg"} onChange={(event) => { setQuality(Number(event.target.value)); setDirty(true); }} />
           </label>
-          <p className="dm-note">{format === "png" ? "PNG stays lossless, so this slider does not shrink it. Use JPG ↔ PNG to make a smaller JPEG." : `Before ${Math.max(1, Math.round(before / 1024))} KB${after ? ` · After ${Math.max(1, Math.round(after / 1024))} KB` : ""}`}</p>
+          <p className="dm-note">
+            {format === "png"
+              ? "PNG stays lossless, so this slider does not shrink it. Use JPG ↔ PNG to make a smaller JPEG."
+              : after == null
+                ? `Before ${Math.max(1, Math.round(before / 1024))} KB · Checking compressed size…`
+                : `Before ${Math.max(1, Math.round(before / 1024))} KB · After ${Math.max(1, Math.round(after / 1024))} KB${after >= before ? ". This copy is not smaller than the original." : ""}`}
+          </p>
           <button type="button" className="dm-btn" disabled={busy} onClick={() => void save(format, false)}>Save Copy</button>
         </>
       ) : null}

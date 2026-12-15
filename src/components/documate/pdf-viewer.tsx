@@ -21,9 +21,12 @@ type PdfProxy = {
   destroy: () => Promise<void>;
 };
 
+type PageHit = { str: string; left: string; bottom: string; width: string; height: string };
+
 export function PdfViewer({ id, name, onClose }: { id: string; name: string; onClose: () => void }) {
   const stageRef = useRef<HTMLDivElement>(null);
   const bytesRef = useRef<Uint8Array | null>(null);
+  const textRef = useRef<PageHit[][]>([]);
   const [pdf, setPdf] = useState<PdfProxy | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [needPassword, setNeedPassword] = useState(false);
@@ -112,11 +115,10 @@ export function PdfViewer({ id, name, onClose }: { id: string; name: string; onC
     const stage = stageRef.current;
     if (!pdf || !stage) return;
     let cancel = false;
-    const needle = query.trim().toLowerCase();
     (async () => {
       stage.replaceChildren();
       let textCount = 0;
-      let matches = 0;
+      const collected: PageHit[][] = [];
       const width = Math.max(280, stage.clientWidth - 24);
       for (let number = 1; number <= pdf.numPages; number += 1) {
         if (cancel) return;
@@ -138,23 +140,23 @@ export function PdfViewer({ id, name, onClose }: { id: string; name: string; onC
         await page.render({ canvasContext: context, canvas, viewport }).promise;
         wrap.appendChild(canvas);
         const text = await page.getTextContent();
+        const hits: PageHit[] = [];
         for (const item of text.items) {
           if (!item.str) continue;
           textCount += item.str.trim().length;
-          if (!needle || !item.str.toLowerCase().includes(needle)) continue;
-          matches += 1;
           const x = item.transform?.[4] ?? 0;
           const y = item.transform?.[5] ?? 0;
           const itemWidth = item.width ?? 24;
           const itemHeight = item.height ?? 10;
-          const mark = document.createElement("span");
-          mark.className = "dm-hit";
-          mark.style.left = `${(x / base.width) * 100}%`;
-          mark.style.bottom = `${(y / base.height) * 100}%`;
-          mark.style.width = `${(itemWidth / base.width) * 100}%`;
-          mark.style.height = `${(Math.max(itemHeight, 8) / base.height) * 100}%`;
-          wrap.appendChild(mark);
+          hits.push({
+            str: item.str,
+            left: `${(x / base.width) * 100}%`,
+            bottom: `${(y / base.height) * 100}%`,
+            width: `${(itemWidth / base.width) * 100}%`,
+            height: `${(Math.max(itemHeight, 8) / base.height) * 100}%`,
+          });
         }
+        collected.push(hits);
         const label = document.createElement("span");
         label.className = "dm-pdf-num";
         label.textContent = String(number);
@@ -162,10 +164,9 @@ export function PdfViewer({ id, name, onClose }: { id: string; name: string; onC
         stage.appendChild(wrap);
       }
       if (!cancel) {
+        textRef.current = collected;
         setDrawn((value) => value + 1);
-        if (!needle) setMatchNote(null);
-        else if (textCount < 2) setMatchNote("This PDF has no text layer. Search works on real text, not on a scanned picture.");
-        else setMatchNote(matches ? `${matches} match${matches === 1 ? "" : "es"}` : "No matches.");
+        if (textCount < 2) setMatchNote(null);
       }
     })().catch(() => {
       if (!cancel) setError("This page could not be drawn. The original file was not changed.");
@@ -173,7 +174,38 @@ export function PdfViewer({ id, name, onClose }: { id: string; name: string; onC
     return () => {
       cancel = true;
     };
-  }, [pdf, zoom, rotation, query]);
+  }, [pdf, zoom, rotation]);
+
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage || !pdf) return;
+    stage.querySelectorAll(".dm-hit").forEach((node) => node.remove());
+    const needle = query.trim().toLowerCase();
+    if (!needle) {
+      setMatchNote(null);
+      return;
+    }
+    let matches = 0;
+    let textCount = 0;
+    const wraps = stage.querySelectorAll<HTMLElement>("[data-page]");
+    wraps.forEach((wrap, index) => {
+      for (const item of textRef.current[index] ?? []) {
+        if (!item.str.trim()) continue;
+        textCount += item.str.trim().length;
+        if (!item.str.toLowerCase().includes(needle)) continue;
+        matches += 1;
+        const mark = document.createElement("span");
+        mark.className = "dm-hit";
+        mark.style.left = item.left;
+        mark.style.bottom = item.bottom;
+        mark.style.width = item.width;
+        mark.style.height = item.height;
+        wrap.appendChild(mark);
+      }
+    });
+    if (textCount < 2) setMatchNote("This PDF has no text layer. Search works on real text, not on a scanned picture.");
+    else setMatchNote(matches ? `${matches} match${matches === 1 ? "" : "es"}` : "No matches.");
+  }, [pdf, query, drawn]);
 
   useEffect(() => {
     const stage = stageRef.current;

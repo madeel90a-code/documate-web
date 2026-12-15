@@ -47,11 +47,13 @@ export function ScanFlow({
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const galleryRef = useRef<HTMLInputElement>(null);
+  const cameraFileRef = useRef<HTMLInputElement>(null);
   const [pages, setPages] = useState<ScanPage[]>([]);
   const [mode, setMode] = useState<"camera" | "pages" | "crop">("camera");
   const [selected, setSelected] = useState(0);
   const [thumbs, setThumbs] = useState<string[]>([]);
   const [cameraReady, setCameraReady] = useState(false);
+  const [cameraBlocked, setCameraBlocked] = useState(false);
   const [flashOn, setFlashOn] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -89,16 +91,19 @@ export function ScanFlow({
     }
     let cancel = false;
     setCameraReady(false);
-    navigator.mediaDevices
-      ?.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false })
-      .then((stream) => {
+    openLiveCamera()
+      .then(async (stream) => {
         if (cancel) {
           stopStream(stream);
           return;
         }
-        streamRef.current = stream;
-        if (videoRef.current) videoRef.current.srcObject = stream;
+        await attachStream(stream);
+        if (cancel) {
+          stopStream(stream);
+          return;
+        }
         setCameraReady(true);
+        setCameraBlocked(false);
       })
       .catch(() => {
         if (!cancel) setCameraReady(false);
@@ -197,19 +202,54 @@ export function ScanFlow({
     } finally {
       setBusy(false);
       if (galleryRef.current) galleryRef.current.value = "";
+      if (cameraFileRef.current) cameraFileRef.current.value = "";
     }
   }
 
-  async function shutter() {
+  async function attachStream(stream: MediaStream) {
+    stopStream(streamRef.current);
+    streamRef.current = stream;
     const video = videoRef.current;
-    if (!video || !cameraReady) {
-      galleryRef.current?.click();
+    if (!video) throw new Error("Camera preview is not ready.");
+    video.muted = true;
+    video.defaultMuted = true;
+    video.setAttribute("playsinline", "true");
+    video.setAttribute("webkit-playsinline", "true");
+    video.srcObject = stream;
+    await video.play();
+  }
+
+  function openCamera() {
+    const livePossible = window.isSecureContext && Boolean(navigator.mediaDevices?.getUserMedia);
+    if (!livePossible || cameraBlocked) {
+      cameraFileRef.current?.click();
+      return;
+    }
+    openLiveCamera()
+      .then((stream) => attachStream(stream))
+      .then(() => {
+        setCameraReady(true);
+        setCameraBlocked(false);
+        setError(null);
+      })
+      .catch(() => {
+        setCameraReady(false);
+        setCameraBlocked(true);
+        setError("Live preview is blocked here. Tap the shutter again to open the phone camera.");
+      });
+  }
+
+  async function shutter() {
+    if (!cameraReady) {
+      openCamera();
       return;
     }
     if (!(await guardSpace())) return;
     setBusy(true);
     setError(null);
     try {
+      const video = videoRef.current;
+      if (!video) throw new Error("Camera preview is not ready.");
       await addJpeg(await captureFrame(video), replaceIndex);
     } catch {
       setError("Could not capture this frame. Try Gallery.");
@@ -279,6 +319,14 @@ export function ScanFlow({
         multiple={replaceIndex == null}
         onChange={(event) => onGallery(event.target.files)}
       />
+      <input
+        ref={cameraFileRef}
+        className="dm-file-input"
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        capture="environment"
+        onChange={(event) => onGallery(event.target.files)}
+      />
       {mode === "camera" ? (
         <>
           <div className="dm-scan-top">
@@ -295,7 +343,11 @@ export function ScanFlow({
           <div className="dm-finder">
             <video ref={videoRef} className="dm-video" autoPlay playsInline muted />
             <div className="dm-corners" aria-hidden="true" />
-            {cameraReady ? null : <p className="dm-finder-copy">Point at a document, or choose one from Gallery.</p>}
+            {cameraReady ? null : (
+              <button type="button" className="dm-finder-copy" onClick={openCamera}>
+                {cameraBlocked ? "Tap to open the phone camera." : "Tap to open the camera."}
+              </button>
+            )}
           </div>
           {error ? <p className="dm-scan-error">{error}</p> : null}
           <div className="dm-scan-bottom">
@@ -546,6 +598,18 @@ function Cropper({
       </div>
     </div>
   );
+}
+
+async function openLiveCamera(): Promise<MediaStream> {
+  const devices = navigator.mediaDevices;
+  if (!window.isSecureContext || !devices?.getUserMedia) {
+    throw new Error("Camera is not available in this browser.");
+  }
+  try {
+    return await devices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
+  } catch {
+    return await devices.getUserMedia({ video: true, audio: false });
+  }
 }
 
 function stopStream(stream: MediaStream | null) {

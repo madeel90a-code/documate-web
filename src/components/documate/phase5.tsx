@@ -280,7 +280,7 @@ export function FileManager({
         result.rows.map((file) => (
           <div key={file.id} className="dm-file-row">
             <button type="button" className="dm-file" onClick={() => void openFile(file)}>
-              <img className="dm-ico dm-ico-sm" src={`/icons/${fileIcon(file.kind)}.jpg`} alt="" />
+              <img className="dm-ico dm-ico-sm" src={`/icons/${fileIcon(file.kind)}.webp`} alt="" width={44} height={44} decoding="async" loading="lazy" />
               <span>
                 <strong>{file.displayName}</strong>
                 <small>

@@ -235,11 +235,11 @@ async function attachStarterFiles(list: IndexedFile[]): Promise<IndexedFile[] | 
 }
 
 function Ico({ name, small = false }: { name: string; small?: boolean }) {
-  return <img className={small ? "dm-ico dm-ico-sm" : "dm-ico"} src={`/icons/${name}.jpg`} alt="" />;
+  return <img className={small ? "dm-ico dm-ico-sm" : "dm-ico"} src={`/icons/${name}.webp`} alt="" width={small ? 44 : 64} height={small ? 44 : 64} decoding="async" loading="lazy" />;
 }
 
 function Mark({ small = false }: { small?: boolean }) {
-  return <img className={small ? "dm-logo dm-logo-sm" : "dm-logo"} src="/icons/logo.jpg" alt="" />;
+  return <img className={small ? "dm-logo dm-logo-sm" : "dm-logo"} src="/icons/logo.webp" alt="" width={small ? 44 : 168} height={small ? 44 : 168} decoding="async" />;
 }
 
 function SearchField({
@@ -867,7 +867,7 @@ function Onboarding({
       </div>
       <div className="dm-onboard-body">
         <div className="dm-art">
-          <img src={`/icons/${item.art}.jpg`} alt="" />
+          <img src={`/icons/${item.art}.webp`} alt="" width={180} height={180} decoding="async" />
         </div>
         <h2>{item.title}</h2>
         <p className="dm-lead">{item.body}</p>
@@ -919,7 +919,7 @@ function HomeScreen({
       <SearchField value={query} onChange={onQuery} placeholder="Search files..." />
       <button type="button" className="dm-hero" onClick={onScan}>
         <span className="dm-hero-ico">
-          <img src="/icons/printer.jpg" alt="" />
+          <img src="/icons/printer.webp" alt="" width={48} height={48} decoding="async" />
         </span>
         <span className="dm-hero-copy">
           <strong>Scan</strong>

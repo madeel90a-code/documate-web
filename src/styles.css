@@ -23,12 +23,24 @@
   #root {
     margin: 0;
     min-height: 100%;
+    height: 100%;
   }
 
   body {
     font-family: var(--font-sans);
     background: #e7f6ee;
     color: #173d30;
+    overscroll-behavior: none;
+  }
+
+  input,
+  textarea,
+  select {
+    font-size: 16px;
+  }
+
+  button {
+    touch-action: manipulation;
   }
 }
 
@@ -84,6 +96,8 @@
   position: relative;
   overflow: hidden;
   container: dm / inline-size;
+  box-sizing: border-box;
+  padding-top: env(safe-area-inset-top);
   background:
     radial-gradient(240px 210px at -6% -4%, #9af5cf 0%, transparent 64%),
     radial-gradient(260px 220px at 112% 8%, #6ee7b7 0%, transparent 62%),
@@ -101,6 +115,16 @@
 .dm-app > * {
   position: relative;
   z-index: 1;
+}
+
+@media (max-width: 759px) {
+  .dm-root {
+    --dm-blur: blur(10px) saturate(1.3);
+  }
+
+  .dm-app::before {
+    animation: none;
+  }
 }
 
 @media (min-width: 760px) {
@@ -139,24 +163,24 @@
 .dm-logo {
   width: 168px;
   height: 168px;
-  object-fit: cover;
-  border-radius: 40px;
-  box-shadow: 0 18px 36px rgba(6, 51, 38, 0.18);
+  object-fit: contain;
+  border-radius: 36px;
+  filter: saturate(1.04) drop-shadow(3px 8px 7px rgba(6, 51, 38, 0.24));
 }
 
 .dm-logo-sm {
   width: 44px;
   height: 44px;
   border-radius: 14px;
-  box-shadow: 0 8px 16px rgba(8, 123, 87, 0.18);
+  filter: saturate(1.04) drop-shadow(2px 4px 4px rgba(8, 123, 87, 0.28));
 }
 
 .dm-ico {
-  width: 58px;
-  height: 58px;
-  object-fit: cover;
+  width: 64px;
+  height: 64px;
+  object-fit: contain;
   border-radius: 18px;
-  box-shadow: 0 10px 18px rgba(6, 51, 38, 0.16);
+  filter: saturate(1.05) drop-shadow(2px 6px 5px rgba(6, 51, 38, 0.22));
   display: block;
 }
 
@@ -273,9 +297,10 @@
 }
 
 .dm-art img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
+  width: 86%;
+  height: 86%;
+  object-fit: contain;
+  filter: saturate(1.05) drop-shadow(3px 8px 8px rgba(6, 51, 38, 0.22));
 }
 
 .dm-onboard h2 {
@@ -459,8 +484,9 @@
 .dm-hero-ico img {
   width: 48px;
   height: 48px;
-  object-fit: cover;
-  border-radius: 16px;
+  object-fit: contain;
+  border-radius: 14px;
+  filter: saturate(1.05) drop-shadow(2px 4px 4px rgba(0, 0, 0, 0.22));
 }
 
 .dm-cats {
@@ -702,16 +728,19 @@
   flex-direction: column;
 }
 
-.dm-scan-top,
 .dm-scan-bottom {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 12px;
+  padding: 8px 12px calc(12px + env(safe-area-inset-bottom));
 }
 
 .dm-scan-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   min-height: 56px;
+  padding: 8px 12px;
 }
 
 .dm-scan .dm-icon-btn,
@@ -910,6 +939,8 @@
   position: relative;
   overflow: hidden;
   padding: 0;
+  flex: 1;
+  min-height: 0;
 }
 
 .dm-video {
@@ -937,11 +968,18 @@
 }
 
 .dm-finder-copy {
-  position: relative;
+  position: absolute;
   z-index: 1;
-  margin: auto 16px 18px;
+  left: 16px;
+  right: 16px;
+  bottom: 18px;
+  margin: 0;
   padding: 10px 12px;
+  border: 0;
   border-radius: 12px;
+  color: #ffffff;
+  font: inherit;
+  font-weight: 700;
   background: rgba(6, 51, 38, 0.72);
 }
 
@@ -1233,7 +1271,7 @@
   font: inherit;
   font-weight: 700;
   border-radius: 12px;
-  min-height: 40px;
+  min-height: 44px;
   padding: 8px 12px;
   box-shadow: var(--dm-shadow);
 }
