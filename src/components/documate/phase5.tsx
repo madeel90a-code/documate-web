@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { storeOutput, uniqueName } from "./phase4-ops";
-import { deleteStored, loadBytes } from "./scan-engine";
+import { deleteStored, loadBytes, loadPdfBytes } from "./scan-engine";
 import {
   FILE_PAGE_SIZE,
   formatBytes,
@@ -70,7 +70,18 @@ export function FileManager({
     folderRef.current?.setAttribute("directory", "");
   }, []);
 
+  useEffect(() => {
+    const open = menu || details || rename || remove || missing || revoked;
+    if (!open) return;
+    const node = document.querySelector(".dm-screen .dm-dialog button, .dm-screen .dm-dialog input");
+    if (node instanceof HTMLElement) node.focus();
+  }, [menu, details, rename, remove, missing, revoked]);
+
   const result = queryFiles(files, { category, query, sort, limit });
+
+  function readCopy(file: LibraryFile) {
+    return file.kind === "pdf" ? loadPdfBytes(file.id) : loadBytes(file.id);
+  }
 
   function patch(next: LibraryFile) {
     onChange(files.map((file) => (file.id === next.id ? next : file)));
@@ -82,7 +93,7 @@ export function FileManager({
       return;
     }
     if (file.stored) {
-      const bytes = await loadBytes(file.id);
+      const bytes = await readCopy(file);
       if (!bytes) {
         const status = inferSource(file) === "saf_tree" ? "revoked" : "stale";
         const updated = { ...file, status } as LibraryFile;
@@ -146,7 +157,7 @@ export function FileManager({
         next.push(file);
         continue;
       }
-      const bytes = await loadBytes(file.id);
+      const bytes = await readCopy(file);
       if (bytes && file.status !== "active") {
         next.push({ ...file, status: "active" as const });
         continue;
@@ -165,7 +176,7 @@ export function FileManager({
 
   async function share(file: LibraryFile) {
     if (file.stored) {
-      const bytes = await loadBytes(file.id);
+      const bytes = await readCopy(file);
       if (!bytes) {
         setMissing({ ...file, status: "stale" });
         patch({ ...file, status: "stale" });
@@ -220,7 +231,7 @@ export function FileManager({
       </div>
       <p className="dm-note">Only files you save or choose are listed. DocuMate does not scan the rest of this device.</p>
       <label className="dm-search">
-        <input value={query} onChange={(event) => { setQuery(event.target.value); setLimit(FILE_PAGE_SIZE); }} placeholder="Search files" type="search" />
+        <input value={query} onChange={(event) => { setQuery(event.target.value); setLimit(FILE_PAGE_SIZE); }} placeholder="Search files" type="search" aria-label="Search files" />
         {query ? (
           <button type="button" className="dm-text-btn" onClick={() => setQuery("")} aria-label="Clear search">
             ×
@@ -254,7 +265,8 @@ export function FileManager({
       </div>
       <input ref={importRef} hidden type="file" accept=".pdf,.png,.jpg,.jpeg,.txt,.zip,application/pdf,image/png,image/jpeg,text/plain,application/zip" multiple onChange={(event) => void ingest(event.target.files, "imported", "Import")} />
       <input ref={folderRef} hidden type="file" multiple onChange={(event) => void ingest(event.target.files, "saf_tree", "Granted folder")} />
-      {notice ? <p className="dm-note">{notice}</p> : null}
+      {busy ? <p className="dm-note" role="status">Working… Documents already saved are not changed.</p> : null}
+      {notice ? <p className="dm-note" role="status">{notice}</p> : null}
       {result.total === 0 ? (
         <div className="dm-empty">
           <p>{query.trim() ? "No matching files." : result.inCategory === 0 ? "Nothing in this category." : "No indexed documents yet."}</p>
@@ -273,6 +285,7 @@ export function FileManager({
                 <strong>{file.displayName}</strong>
                 <small>
                   {formatBytes(file.sizeBytes)} · {sourceLabel(file)}
+                  {file.status === "stale" ? " · Missing" : file.status === "revoked" ? " · Access revoked" : ""}
                 </small>
               </span>
             </button>

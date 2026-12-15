@@ -254,7 +254,7 @@ function SearchField({
   return (
     <label className="dm-search">
       <Search size={18} />
-      <input value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} type="search" />
+      <input value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} type="search" aria-label={placeholder} />
     </label>
   );
 }
@@ -815,7 +815,7 @@ export function Phase0App() {
           </div>
         ) : null}
         {toast ? (
-          <div className="dm-toast" role="status">
+          <div className="dm-toast" role="status" aria-live="polite">
             {toast}
           </div>
         ) : null}
