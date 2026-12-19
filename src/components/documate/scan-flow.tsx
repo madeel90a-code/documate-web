@@ -7,6 +7,7 @@ import {
   clearSession,
   fullCorners,
   loadSession,
+  openRearCamera,
   pageId,
   pagesToPdf,
   renderPageBlob,
@@ -216,7 +217,16 @@ export function ScanFlow({
     video.setAttribute("playsinline", "true");
     video.setAttribute("webkit-playsinline", "true");
     video.srcObject = stream;
-    await video.play();
+    await new Promise<void>((resolve, reject) => {
+      const timer = window.setTimeout(() => reject(new Error("Camera preview is not ready.")), 4000);
+      const done = () => {
+        window.clearTimeout(timer);
+        resolve();
+      };
+      if (video.videoWidth > 0) done();
+      else video.onloadedmetadata = done;
+      video.play().catch(() => undefined);
+    });
   }
 
   function openCamera() {
@@ -601,15 +611,7 @@ function Cropper({
 }
 
 async function openLiveCamera(): Promise<MediaStream> {
-  const devices = navigator.mediaDevices;
-  if (!window.isSecureContext || !devices?.getUserMedia) {
-    throw new Error("Camera is not available in this browser.");
-  }
-  try {
-    return await devices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
-  } catch {
-    return await devices.getUserMedia({ video: true, audio: false });
-  }
+  return openRearCamera();
 }
 
 function stopStream(stream: MediaStream | null) {

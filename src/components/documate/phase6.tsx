@@ -55,6 +55,8 @@ function scaleCanvas(source: HTMLCanvasElement, width: number, height: number, f
     context.fillStyle = "#ffffff";
     context.fillRect(0, 0, width, height);
   }
+  context.imageSmoothingEnabled = true;
+  context.imageSmoothingQuality = "high";
   context.drawImage(source, 0, 0, width, height);
   return canvas;
 }
@@ -136,7 +138,7 @@ export function ImageToolScreen({
   const [leave, setLeave] = useState(false);
   const [alphaAsk, setAlphaAsk] = useState(false);
   const [transparent, setTransparent] = useState(false);
-  const [quality, setQuality] = useState(80);
+  const [quality, setQuality] = useState(92);
   const [before, setBefore] = useState(0);
   const [after, setAfter] = useState<number | null>(null);
   const [size, setSize] = useState({ width: 2, height: 2 });
@@ -198,7 +200,7 @@ export function ImageToolScreen({
           .filter(Boolean)
           .join(" "),
       );
-      const blob = await canvasBlob(prepared.canvas, prepared.format === "png" ? "png" : "jpeg", 0.86);
+      const blob = await canvasBlob(prepared.canvas, prepared.format === "png" ? "png" : "jpeg", 0.92);
       const url = URL.createObjectURL(blob);
       setOriginal((current) => {
         if (current) URL.revokeObjectURL(current);

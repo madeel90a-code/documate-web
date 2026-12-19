@@ -1,5 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
-import { PDFDocument, StandardFonts } from "@cantoo/pdf-lib";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -13,14 +12,11 @@ import {
   Settings,
   Sun,
 } from "lucide-react";
-import { ScanFlow } from "./scan-flow";
-import { PdfWorkspace, pdfToolFromLabel, type PdfToolId } from "./pdf-workspace";
-import { PdfViewer } from "./pdf-viewer";
-import { Phase4Screen, phase4FromLabel, type Phase4Id } from "./phase4";
-import { loadNotes, type Note, type SavedFile } from "./phase4-ops";
-import { FileManager } from "./phase5";
-import { OfficeScreen, officeFromLabel, type OfficeToolId } from "./office";
-import { ImageToolScreen, WatermarkStudio, imageToolFromLabel, type ImageToolId } from "./phase6";
+import type { PdfToolId } from "./pdf-workspace";
+import type { Phase4Id } from "./phase4";
+import type { Note, SavedFile } from "./phase4-ops";
+import type { OfficeToolId } from "./office-ops";
+import type { ImageToolId } from "./phase6-ops";
 import {
   FILES_BACKUP_KEY,
   FILES_KEY,
@@ -31,13 +27,74 @@ import {
   type FileSort,
   type LibraryFile,
 } from "./phase5-ops";
-import { clearSession, loadBytes, loadPdfBytes, loadSession, purgeTemps, saveBytes, savePdf } from "./scan-engine";
+
+const ScanFlow = lazy(() => import("./scan-flow").then((mod) => ({ default: mod.ScanFlow })));
+const PdfWorkspace = lazy(() => import("./pdf-workspace").then((mod) => ({ default: mod.PdfWorkspace })));
+const PdfViewer = lazy(() => import("./pdf-viewer").then((mod) => ({ default: mod.PdfViewer })));
+const Phase4Screen = lazy(() => import("./phase4").then((mod) => ({ default: mod.Phase4Screen })));
+const FileManager = lazy(() => import("./phase5").then((mod) => ({ default: mod.FileManager })));
+const OfficeScreen = lazy(() => import("./office").then((mod) => ({ default: mod.OfficeScreen })));
+const ImageToolScreen = lazy(() => import("./phase6").then((mod) => ({ default: mod.ImageToolScreen })));
+const WatermarkStudio = lazy(() => import("./phase6").then((mod) => ({ default: mod.WatermarkStudio })));
 
 type ThemeMode = "light" | "dark" | "system";
 type Stage = "splash" | "onboarding" | "shell";
 type Tab = "home" | "scan" | "tools" | "settings";
 type StackName = "pdf" | "image" | "converters" | "more" | "files";
 type IndexedFile = LibraryFile;
+
+function pdfToolFromLabel(label: string): PdfToolId | null {
+  const titles: Record<PdfToolId, string> = {
+    merge: "Merge",
+    split: "Split",
+    compress: "Compress",
+    rotate: "Rotate Pages",
+    reorder: "Reorder Pages",
+    watermark: "Watermark",
+    protect: "Protect",
+    unlock: "Unlock",
+    details: "Details/Metadata",
+    viewer: "PDF Viewer",
+  };
+  const entry = (Object.entries(titles) as [PdfToolId, string][]).find(([, title]) => title === label);
+  return entry?.[0] ?? null;
+}
+
+function phase4FromLabel(label: string): Phase4Id | null {
+  if (label === "Image → PDF") return "image-pdf";
+  if (label === "Text → PDF") return "text-pdf";
+  if (label === "QR Scanner") return "qr";
+  if (label === "Safe ZIP") return "zip";
+  if (label === "Notes") return "notes";
+  if (label === "OCR") return "ocr";
+  return null;
+}
+
+function imageToolFromLabel(label: string): ImageToolId | null {
+  if (label === "Compress") return "compress";
+  if (label === "Resize") return "resize";
+  if (label === "Crop") return "crop";
+  if (label === "JPG ↔ PNG") return "convert";
+  if (label === "Image Editor") return "editor";
+  return null;
+}
+
+function officeFromLabel(label: string): OfficeToolId | null {
+  if (label === "PDF → DOCX") return "pdf-docx";
+  if (label === "PDF → XLSX") return "pdf-xlsx";
+  if (label === "DOCX → PDF") return "docx-pdf";
+  if (label === "XLSX → PDF") return "xlsx-pdf";
+  return null;
+}
+
+function loadNotes(): Note[] {
+  try {
+    const parsed = JSON.parse(localStorage.getItem("documate.notes") || "[]") as Note[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
 
 type ToolItem = {
   label: string;
@@ -169,6 +226,7 @@ function keepLibrary(file: SavedFile): IndexedFile {
 }
 
 async function starterPdf(title: string, lines: string[]): Promise<Uint8Array> {
+  const { PDFDocument, StandardFonts } = await import("@cantoo/pdf-lib");
   const doc = await PDFDocument.create();
   const font = await doc.embedFont(StandardFonts.Helvetica);
   const page = doc.addPage([595, 842]);
@@ -209,6 +267,7 @@ async function starterBytes(id: string): Promise<Uint8Array> {
 }
 
 async function attachStarterFiles(list: IndexedFile[]): Promise<IndexedFile[] | null> {
+  const { loadBytes, loadPdfBytes, saveBytes, savePdf } = await import("./scan-engine");
   let changed = false;
   const next: IndexedFile[] = [];
   for (const file of list) {
@@ -235,7 +294,7 @@ async function attachStarterFiles(list: IndexedFile[]): Promise<IndexedFile[] | 
 }
 
 function Ico({ name, small = false }: { name: string; small?: boolean }) {
-  return <img className={small ? "dm-ico dm-ico-sm" : "dm-ico"} src={`/icons/${name}.webp`} alt="" width={small ? 44 : 64} height={small ? 44 : 64} decoding="async" loading="lazy" />;
+  return <img className={small ? "dm-ico dm-ico-sm" : "dm-ico"} src={`/icons/${name}.webp`} alt="" width={small ? 44 : 64} height={small ? 44 : 64} decoding="async" loading={small ? "lazy" : "eager"} />;
 }
 
 function Mark({ small = false }: { small?: boolean }) {
@@ -297,7 +356,10 @@ export function Phase0App() {
       if (mode === "light" || mode === "dark" || mode === "system") setThemeMode(mode);
       const sort = localStorage.getItem(SORT_KEY);
       if (sort === "name" || sort === "date" || sort === "size") setFileSort(sort);
-      setNotify(localStorage.getItem(NOTIFY_KEY) === "1");
+      const savedNotify = localStorage.getItem(NOTIFY_KEY) === "1";
+      const alertsAllowed = typeof Notification !== "undefined" && Notification.permission === "granted";
+      setNotify(savedNotify && alertsAllowed);
+      if (savedNotify && !alertsAllowed) localStorage.removeItem(NOTIFY_KEY);
       const raw = localStorage.getItem(FILES_KEY);
       const backup = localStorage.getItem(FILES_BACKUP_KEY);
       if (!raw) {
@@ -329,32 +391,45 @@ export function Phase0App() {
       });
     }
     let cancel = false;
-    attachStarterFiles(initial)
-      .then((next) => {
-        if (cancel || !next) return;
-        setFiles(next);
-        const current = localStorage.getItem(FILES_KEY);
-        if (current && parseLibrary(current)) localStorage.setItem(FILES_BACKUP_KEY, current);
-        localStorage.setItem(FILES_KEY, JSON.stringify(next));
-      })
-      .catch(() => undefined);
-    purgeTemps().catch(() => undefined);
-    loadSession()
-      .then((pages) => setScanPages(pages.length))
-      .catch(() => setScanPages(0));
-    readFreeBytes()
-      .then((free) => {
-        if (free == null) return;
-        setFreeLabel(
-          isLowStorage(free) ? "Less than 20 MB free. Free space before a large save." : `${formatBytes(free)} free in this browser.`,
-        );
-      })
-      .catch(() => undefined);
+    const later = window.setTimeout(() => {
+      if (cancel) return;
+      attachStarterFiles(initial)
+        .then((next) => {
+          if (cancel || !next) return;
+          setFiles(next);
+          const current = localStorage.getItem(FILES_KEY);
+          if (current && parseLibrary(current)) localStorage.setItem(FILES_BACKUP_KEY, current);
+          localStorage.setItem(FILES_KEY, JSON.stringify(next));
+        })
+        .catch(() => undefined);
+      import("./scan-engine")
+        .then((mod) => {
+          mod.purgeTemps().catch(() => undefined);
+          return mod.loadSession();
+        })
+        .then((pages) => {
+          if (!cancel && pages) setScanPages(pages.length);
+        })
+        .catch(() => {
+          if (!cancel) setScanPages(0);
+        });
+      readFreeBytes()
+        .then((free) => {
+          if (cancel || free == null) return;
+          setFreeLabel(
+            isLowStorage(free) ? "Less than 20 MB free. Free space before a large save." : `${formatBytes(free)} free in this browser.`,
+          );
+        })
+        .catch(() => undefined);
+      void import("./scan-flow");
+    }, 600);
     const done = localStorage.getItem(ONBOARD_KEY) === "1";
-    const timer = window.setTimeout(() => setStage(done ? "shell" : "onboarding"), 900);
+    if (done) setStage("shell");
+    const timer = done ? 0 : window.setTimeout(() => setStage("onboarding"), 240);
     return () => {
       cancel = true;
-      window.clearTimeout(timer);
+      window.clearTimeout(later);
+      if (timer) window.clearTimeout(timer);
     };
   }, []);
 
@@ -427,21 +502,33 @@ export function Phase0App() {
   }
 
   async function toggleNotify() {
-    const next = !notify;
-    if (next && "Notification" in window) {
-      const result = await Notification.requestPermission();
-      if (result !== "granted") {
-        setNotify(false);
-        localStorage.removeItem(NOTIFY_KEY);
-        setDialog({
-          title: "Notifications",
-          body: "DocuMate will not send alerts. Allow notifications in the browser site settings if you want them. Nothing is uploaded.",
-        });
-        return;
-      }
+    if (notify) {
+      setNotify(false);
+      localStorage.removeItem(NOTIFY_KEY);
+      return;
     }
-    setNotify(next);
-    localStorage.setItem(NOTIFY_KEY, next ? "1" : "0");
+    if (!("Notification" in window)) {
+      setDialog({
+        title: "Notifications",
+        body: "This browser cannot show alerts. On iPhone, add DocuMate to the Home Screen, then turn notifications on here. Nothing is uploaded.",
+      });
+      return;
+    }
+    const result = await Notification.requestPermission();
+    if (result !== "granted") {
+      setNotify(false);
+      localStorage.removeItem(NOTIFY_KEY);
+      setDialog({
+        title: "Notifications",
+        body:
+          result === "denied"
+            ? "Notifications are blocked for this site. Allow them in the browser site settings, then turn this on again. Nothing is uploaded."
+            : "DocuMate will not send alerts until you allow notifications. Nothing is uploaded.",
+      });
+      return;
+    }
+    setNotify(true);
+    localStorage.setItem(NOTIFY_KEY, "1");
   }
 
   async function checkCamera() {
@@ -472,6 +559,7 @@ export function Phase0App() {
       return;
     }
     if (file.stored) {
+      const { loadBytes } = await import("./scan-engine");
       const bytes = await loadBytes(file.id);
       if (!bytes) {
         setDialog({
@@ -595,6 +683,7 @@ export function Phase0App() {
           />
         ) : null}
         {stage === "shell" && top === null && tab === "scan" && !viewer ? (
+          <Suspense fallback={<ScanHold />}>
           <ScanFlow
             existingNames={files.map((file) => file.displayName)}
             resume={resumeScan}
@@ -611,8 +700,10 @@ export function Phase0App() {
               setToast(`Saved as ${file.displayName}. The source photo was not changed.`);
             }}
           />
+          </Suspense>
         ) : null}
         {stage === "shell" && top === "files" && !viewer && !pdfTool && !phase4 && !imageTool && !watermark && !office ? (
+          <Suspense fallback={<p className="dm-empty">Opening…</p>}>
           <FileManager
             files={files}
             sort={fileSort}
@@ -625,6 +716,7 @@ export function Phase0App() {
             onChange={remember}
             onLowStorage={() => setLowStorage(true)}
           />
+          </Suspense>
         ) : null}
         {stage === "shell" && top && top !== "files" && !viewer && !pdfTool && !phase4 && !imageTool && !watermark && !office ? (
           <StackedScreen
@@ -638,6 +730,7 @@ export function Phase0App() {
           />
         ) : null}
         {stage === "shell" && pdfTool && !viewer ? (
+          <Suspense fallback={<p className="dm-empty">Opening…</p>}>
           <PdfWorkspace
             tool={pdfTool}
             files={files}
@@ -656,8 +749,10 @@ export function Phase0App() {
               void openFile(file);
             }}
           />
+          </Suspense>
         ) : null}
         {stage === "shell" && phase4 && !viewer && !imageTool ? (
+          <Suspense fallback={<p className="dm-empty">Opening…</p>}>
           <Phase4Screen
             tool={phase4}
             existing={files}
@@ -673,8 +768,10 @@ export function Phase0App() {
             }}
             onNotes={setNotes}
           />
+          </Suspense>
         ) : null}
         {stage === "shell" && imageTool ? (
+          <Suspense fallback={<p className="dm-empty">Opening…</p>}>
           <ImageToolScreen
             tool={imageTool}
             seedId={imageSeed}
@@ -688,8 +785,10 @@ export function Phase0App() {
               setToast(`Saved as ${created[0]?.displayName ?? "image"}. The original was not changed.`);
             }}
           />
+          </Suspense>
         ) : null}
         {stage === "shell" && watermark ? (
+          <Suspense fallback={<p className="dm-empty">Opening…</p>}>
           <WatermarkStudio
             existing={files}
             onClose={() => setWatermark(false)}
@@ -698,8 +797,10 @@ export function Phase0App() {
               setToast(`Saved as ${created[0]?.displayName ?? "file"}. The original was not changed.`);
             }}
           />
+          </Suspense>
         ) : null}
         {stage === "shell" && office ? (
+          <Suspense fallback={<p className="dm-empty">Opening…</p>}>
           <OfficeScreen
             tool={office}
             existing={files}
@@ -713,8 +814,13 @@ export function Phase0App() {
               void openFile(keepLibrary(file));
             }}
           />
+          </Suspense>
         ) : null}
-        {viewer ? <PdfViewer id={viewer.id} name={viewer.name} onClose={() => setViewer(null)} /> : null}
+        {viewer ? (
+          <Suspense fallback={<p className="dm-empty">Opening…</p>}>
+            <PdfViewer id={viewer.id} name={viewer.name} onClose={() => setViewer(null)} />
+          </Suspense>
+        ) : null}
         {showNav ? <BottomNav tab={tab} onTab={setTab} /> : null}
         {dialog ? (
           <div className="dm-sheet" role="presentation" onClick={() => setDialog(null)}>
@@ -743,7 +849,8 @@ export function Phase0App() {
                   className="dm-btn"
                   onClick={() => {
                     setConfirmClear(false);
-                    purgeTemps()
+                    import("./scan-engine")
+                      .then((mod) => mod.purgeTemps())
                       .then((count) => setToast(count ? `Removed ${count} temporary files. Documents and notes were kept.` : "No temporary files to remove. Documents and notes were kept."))
                       .catch(() => setToast("Temporary files could not be cleared. Documents were not changed."));
                   }}
@@ -764,7 +871,7 @@ export function Phase0App() {
                   type="button"
                   className="dm-text-btn"
                   onClick={() => {
-                    clearSession().catch(() => undefined);
+                    import("./scan-engine").then((mod) => mod.clearSession()).catch(() => undefined);
                     setScanPages(0);
                   }}
                 >
@@ -821,6 +928,23 @@ export function Phase0App() {
         ) : null}
       </div>
     </div>
+  );
+}
+
+function ScanHold() {
+  return (
+    <section className="dm-scan">
+      <div className="dm-finder">
+        <p className="dm-finder-copy">Tap to open the camera.</p>
+      </div>
+      <div className="dm-scan-bottom">
+        <span className="dm-round">Gallery</span>
+        <span className="dm-shutter" aria-hidden="true">
+          <span />
+        </span>
+        <span className="dm-round">Pages</span>
+      </div>
+    </section>
   );
 }
 

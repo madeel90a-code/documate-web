@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import QRCode from "qrcode";
 import { loadPdfjs } from "./pdfjs-client";
-import { saveBytes, savePdf } from "./scan-engine";
+import { openRearCamera, saveBytes, savePdf } from "./scan-engine";
 import {
   createZip,
   extractZip,
@@ -336,7 +336,7 @@ function QrTool({ existing, onSaved }: { existing: LibraryFile[]; onSaved: (file
     }
     void (async () => {
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+        stream = await openRearCamera();
         if (stop || !videoRef.current) {
           stream.getTracks().forEach((track) => track.stop());
           return;
@@ -444,7 +444,7 @@ function QrTool({ existing, onSaved }: { existing: LibraryFile[]; onSaved: (file
       </div>
       {mode === "scan" ? (
         <>
-          <video ref={videoRef} className="dm-cam" playsInline muted />
+          <video ref={videoRef} className="dm-cam" autoPlay playsInline muted />
           <div className="dm-page-actions">
             <button type="button" onClick={() => void toggleTorch()}>Torch</button>
             <button type="button" onClick={() => imageRef.current?.click()}>QR image</button>

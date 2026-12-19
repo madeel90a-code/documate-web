@@ -170,7 +170,28 @@ export async function loadPdf(id: string): Promise<Blob | null> {
   return new Blob([bytes], { type: "application/pdf" });
 }
 
-export async function blobFromFile(file: Blob, maxEdge = 1800): Promise<Blob> {
+export async function openRearCamera(): Promise<MediaStream> {
+  const devices = navigator.mediaDevices;
+  if (!window.isSecureContext || !devices?.getUserMedia) {
+    throw new Error("Camera is not available in this browser.");
+  }
+  const attempts: MediaTrackConstraints[] = [
+    { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+    { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } },
+    { facingMode: { ideal: "environment" } },
+  ];
+  let last: unknown;
+  for (const video of attempts) {
+    try {
+      return await devices.getUserMedia({ video, audio: false });
+    } catch (error) {
+      last = error;
+    }
+  }
+  throw last instanceof Error ? last : new Error("Camera is not available.");
+}
+
+export async function blobFromFile(file: Blob, maxEdge = 2560): Promise<Blob> {
   const bitmap = await createImageBitmap(file);
   const scale = Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height));
   const width = Math.max(1, Math.round(bitmap.width * scale));
@@ -180,6 +201,8 @@ export async function blobFromFile(file: Blob, maxEdge = 1800): Promise<Blob> {
   canvas.height = height;
   const context = canvas.getContext("2d");
   if (!context) throw new Error("Could not prepare this photo.");
+  context.imageSmoothingEnabled = true;
+  context.imageSmoothingQuality = "high";
   context.drawImage(bitmap, 0, 0, width, height);
   bitmap.close();
   const blob = await canvasToJpeg(canvas);
@@ -188,7 +211,7 @@ export async function blobFromFile(file: Blob, maxEdge = 1800): Promise<Blob> {
 }
 
 function canvasToJpeg(canvas: HTMLCanvasElement): Promise<Blob | null> {
-  return new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.86));
+  return new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.92));
 }
 
 function solve(matrix: number[][], values: number[]): number[] {
@@ -268,7 +291,7 @@ function warp(
   return output;
 }
 
-export async function renderPageBlob(page: ScanPage, maxEdge = 1600): Promise<Blob> {
+export async function renderPageBlob(page: ScanPage, maxEdge = 2560): Promise<Blob> {
   const bitmap = await createImageBitmap(page.jpeg);
   const crop = !almostFull(page.corners);
   const edgeA = Math.hypot(
@@ -291,6 +314,8 @@ export async function renderPageBlob(page: ScanPage, maxEdge = 1600): Promise<Bl
   if (!context) throw new Error("Could not render this page.");
 
   if (!crop) {
+    context.imageSmoothingEnabled = true;
+    context.imageSmoothingQuality = "high";
     context.filter = page.filter === "original" ? "none" : "grayscale(1)";
     context.drawImage(bitmap, 0, 0, width, height);
     context.filter = "none";
@@ -352,12 +377,14 @@ export async function captureFrame(video: HTMLVideoElement): Promise<Blob> {
   const width = video.videoWidth;
   const height = video.videoHeight;
   if (!width || !height) throw new Error("Camera is not ready yet.");
-  const scale = Math.min(1, 1800 / Math.max(width, height));
+  const scale = Math.min(1, 2560 / Math.max(width, height));
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(width * scale);
   canvas.height = Math.round(height * scale);
   const context = canvas.getContext("2d");
   if (!context) throw new Error("Could not capture this frame.");
+  context.imageSmoothingEnabled = true;
+  context.imageSmoothingQuality = "high";
   context.drawImage(video, 0, 0, canvas.width, canvas.height);
   const blob = await canvasToJpeg(canvas);
   if (!blob) throw new Error("Could not capture this frame.");
