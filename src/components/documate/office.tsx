@@ -61,6 +61,7 @@ export function OfficeScreen({
   const [fitWidth, setFitWidth] = useState(true);
   const [selected, setSelected] = useState<string[]>([]);
   const [saved, setSaved] = useState<SavedFile | null>(null);
+  const [fileName, setFileName] = useState("Document");
 
   const accept = tool.startsWith("pdf") ? "application/pdf,.pdf" : tool === "docx-pdf" ? ".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" : ".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
   const library = existing.filter((file) => file.stored && (tool.startsWith("pdf") ? file.kind === "pdf" : tool === "docx-pdf" ? file.kind === "docx" : file.kind === "xlsx"));
@@ -70,6 +71,7 @@ export function OfficeScreen({
     setError(null);
     setSaved(null);
     setNotes([]);
+    setFileName(name.replace(/\.[^.]+$/, "") || "Document");
     try {
       if (tool === "pdf-docx" || tool === "pdf-xlsx") {
         if (!isPdf(bytes)) throw new OfficeError("This file is not a valid PDF. The original was not changed.");
@@ -145,7 +147,7 @@ export function OfficeScreen({
         if (made.empty.length) warnings.push(`Empty worksheets skipped: ${made.empty.join(", ")}.`);
         if (made.uncached) warnings.push(`${made.uncached} uncached formulas were left blank.`);
       }
-      const stored = await storeOutput(bytes, uniqueName(ready.name.replace(/\.[^.]+$/, ""), ext, existing.map((file) => file.displayName)), TITLES[tool], kind);
+      const stored = await storeOutput(bytes, uniqueName(fileName || ready.name.replace(/\.[^.]+$/, ""), ext, existing.map((file) => file.displayName)), TITLES[tool], kind);
       setSaved(stored);
       setNotes(warnings);
       onSaved([stored]);
@@ -227,6 +229,12 @@ export function OfficeScreen({
         </div>
       ) : null}
       {ready ? <p className="dm-note">{summary(ready)}</p> : null}
+      {ready ? (
+        <label className="dm-name">
+          File name
+          <input value={fileName} onChange={(event) => setFileName(event.target.value)} />
+        </label>
+      ) : null}
       {notes.map((note) => <p key={note} className="dm-note">{note}</p>)}
       {error ? <p className="dm-error">{error}</p> : null}
       <button type="button" className="dm-btn" disabled={!ready || busy} onClick={() => void convert()}>Convert</button>

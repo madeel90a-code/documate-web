@@ -177,7 +177,8 @@ export function ImageToolScreen({
       const prepared = await prepareImage(bytes);
       sourceRef.current = prepared.canvas;
       setFormat(prepared.format);
-      setName(fileName.replace(/\.[^.]+$/, "") || "Image");
+      const suffix = tool === "compress" ? "_compressed" : tool === "resize" ? "_resized" : tool === "crop" ? "_cropped" : tool === "convert" ? "_converted" : "_edited";
+      setName(`${fileName.replace(/\.[^.]+$/, "") || "Image"}${suffix}`);
       setSize({ width: prepared.canvas.width, height: prepared.canvas.height });
       setTarget({ width: evenDim(prepared.canvas.width), height: evenDim(prepared.canvas.height) });
       const next = baseEdit(prepared.canvas.width, prepared.canvas.height);
@@ -244,8 +245,7 @@ export function ImageToolScreen({
       const blob = await canvasBlob(canvas, output, quality / 100);
       setAfter(blob.size);
       const ext = output === "jpeg" ? ".jpg" : ".png";
-      const suffix = tool === "compress" ? "_compressed" : tool === "resize" ? "_resized" : tool === "crop" ? "_cropped" : tool === "convert" ? "_converted" : "_edited";
-      const stored = await storeOutput(new Uint8Array(await blob.arrayBuffer()), uniqueName(`${name}${suffix}`, ext, existing.map((file) => file.displayName)), TITLES[tool], "image");
+      const stored = await storeOutput(new Uint8Array(await blob.arrayBuffer()), uniqueName(name, ext, existing.map((file) => file.displayName)), TITLES[tool], "image");
       onSaved([{ ...stored, sourceType: "app_private", status: "active", updatedAt: Date.now() }]);
       setDirty(false);
       setAlphaAsk(false);
@@ -349,6 +349,12 @@ export function ImageToolScreen({
       ) : <p className="dm-empty">Choose a JPEG or PNG. HEIC, GIF, RAW, and WebP stay unsupported.</p>}
       {note ? <p className="dm-note">{note}</p> : null}
       {error ? <p className="dm-error">{error}</p> : null}
+      {sourceRef.current ? (
+        <label className="dm-name">
+          File name
+          <input value={name} onChange={(event) => setName(event.target.value)} />
+        </label>
+      ) : null}
       {tool === "compress" && sourceRef.current ? (
         <>
           <label className="dm-name">Quality {quality}%
@@ -523,7 +529,7 @@ export function WatermarkStudio({
         setPdfBytes(bytes);
         setPages(info.pageCount);
         setKind("pdf");
-        setName(fileName.replace(/\.pdf$/i, "") || "Document");
+        setName(`${fileName.replace(/\.pdf$/i, "") || "Document"}_watermarked`);
         setPreview(null);
         return;
       }
@@ -532,7 +538,7 @@ export function WatermarkStudio({
       setFormat(prepared.format);
       setPdfBytes(null);
       setKind("image");
-      setName(fileName.replace(/\.[^.]+$/, "") || "Image");
+      setName(`${fileName.replace(/\.[^.]+$/, "") || "Image"}_watermarked`);
       setKind("image");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "This file could not be opened.");
@@ -578,7 +584,7 @@ export function WatermarkStudio({
           tile,
           indexes,
         });
-        const stored = await storeOutput(bytes, uniqueName(`${name}_watermarked`, ".pdf", existing.map((file) => file.displayName)), "Watermark Studio", "pdf");
+        const stored = await storeOutput(bytes, uniqueName(name, ".pdf", existing.map((file) => file.displayName)), "Watermark Studio", "pdf");
         onSaved([{ ...stored, sourceType: "app_private", status: "active", updatedAt: Date.now() }]);
         return;
       }
@@ -595,7 +601,7 @@ export function WatermarkStudio({
         context.drawImage(imageRef.current, 0, 0);
         paintMark(context, copy.width, copy.height, value, color, opacity / 100, tile ? angle || -30 : angle, anchor, tile);
         const blob = await canvasBlob(copy, format, 0.9);
-        const stored = await storeOutput(new Uint8Array(await blob.arrayBuffer()), uniqueName(`${name}_watermarked`, format === "jpeg" ? ".jpg" : ".png", existing.map((file) => file.displayName)), "Watermark Studio", "image");
+        const stored = await storeOutput(new Uint8Array(await blob.arrayBuffer()), uniqueName(name, format === "jpeg" ? ".jpg" : ".png", existing.map((file) => file.displayName)), "Watermark Studio", "image");
         onSaved([{ ...stored, sourceType: "app_private", status: "active", updatedAt: Date.now() }]);
       }
     } catch (cause) {
@@ -655,6 +661,12 @@ export function WatermarkStudio({
       {kind === "pdf" ? (
         <label className="dm-name">Page range
           <input className="dm-name" value={range} placeholder={pages ? `All, or 1-${pages}` : "All pages"} onChange={(event) => setRange(event.target.value)} />
+        </label>
+      ) : null}
+      {kind ? (
+        <label className="dm-name">
+          File name
+          <input value={name} onChange={(event) => setName(event.target.value)} />
         </label>
       ) : null}
       {error ? <p className="dm-error">{error}</p> : null}
